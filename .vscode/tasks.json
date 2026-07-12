@@ -1,0 +1,26 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Forge: Build",
+      "type": "shell",
+      "command": "forge build",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "Forge: Test",
+      "type": "shell",
+      "command": "forge test -vvv",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Forge: CI",
+      "type": "shell",
+      "command": "bash scripts/ci.sh",
+      "problemMatcher": []
+    }
+  ]
+}
+
