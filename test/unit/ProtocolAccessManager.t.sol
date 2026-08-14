@@ -26,6 +26,7 @@ contract ProtocolAccessManagerTest is UnitTestBase {
         assertEq(access.getRoleAdmin(OPERATOR_ADMIN_ROLE), GOVERNOR_ROLE);
         assertEq(access.getRoleAdmin(BRIDGE_ROLE), GOVERNOR_ROLE);
         assertEq(access.getRoleAdmin(TREASURY_ROLE), GOVERNOR_ROLE);
+        assertEq(access.getRoleAdmin(KEEPER_ROLE), GOVERNOR_ROLE);
     }
 
     function test_grantAndRevokeAreIdempotent() public {

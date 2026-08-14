@@ -1,61 +1,92 @@
-# Política de Seguridad
+# Política de seguridad
 
-## Modelo de confianza
+Ardent considera críticas la custodia, la emisión wrapped, las attestations, el replay, la
+configuración de rutas y la autoridad operativa. Esta política define versiones atendidas, canal
+privado y datos mínimos para investigar un comportamiento no esperado.
 
-Ardent Bridge Protocol separa gobierno, respuesta de emergencia, administración de
-activos, administración de operadores, tesorería y ejecución del bridge mediante roles
-independientes. Un mensaje remoto solo se ejecuta cuando alcanza el peso de quórum activo
-y queda ligado al chain ID, contrato verificador, epoch de operadores y payload exacto.
+## Versiones atendidas
 
-Los operadores constituyen la fuente de finalidad remota. Las ventanas de flujo, las
-pausas direccionales, los límites por transferencia y la contabilidad por activo reducen
-la exposición operativa ante degradaciones del conjunto.
+| Versión | Estado | Actualizaciones de seguridad |
+| --- | --- | --- |
+| `1.0.x` | Producción | Sí |
+| `< 1.0.0` | No mantenida | No |
 
-## Invariantes esperadas
+## Canal privado
 
-- Un payload firmado solo puede consumirse una vez.
-- Una operación inbound caducada o de un dominio distinto no cambia balances.
-- Cada mint y burn solo puede originarse desde el coordinador autorizado.
-- La suma entregada al usuario y la comisión coincide con el importe bruto confirmado.
-- Una salida solo se finaliza después de existir como recibo pendiente.
-- Una salida cancelada por quórum queda en estado terminal y restaura el valor reembolsable.
-- El vault solo libera activos registrados mediante una instrucción válida del bridge.
-- Las políticas de flujo de un activo no alteran contadores de otro activo.
-- Las pausas de entrada y salida son independientes y aplican antes de mover valor.
-- Los cambios de operadores invalidan attestations creadas para un epoch diferente.
+Utiliza **Security → Private security advisory** en GitHub. No publiques detalles técnicos en
+issues, discussions, pull requests ni redes sociales antes de confirmar la coordinación.
 
-## Validación automatizada
+Incluye:
 
-La suite Foundry incluye pruebas unitarias, flujos integrados, fuzzing de importes y
-propiedades de supply, replay, permisos, receipts y custodia. El pipeline ejecuta formato,
-compilación y todos los tests en cada push y pull request.
+- commit, tag, cadena y direcciones afectadas;
+- dominio remoto, asset ID, modo y configuración relevantes;
+- precondiciones y secuencia mínima de transacciones;
+- payload, epoch y propiedades de firmas sin claves privadas;
+- balances, supply, reservas y receipts antes y después;
+- impacto económico cuantificado;
+- prueba reproducible sobre cuentas propias.
 
-Ejecutar localmente:
+El objetivo de acuse de recibo es 72 horas. Clasificación, contención y publicación coordinada
+dependen de reproducibilidad, alcance e impacto.
 
-```bash
-bash scripts/ci.sh
+## Fronteras críticas
+
+```mermaid
+flowchart TD
+    M["Mensaje remoto"] --> S["Dominio EIP-712 + epoch"]
+    S --> Q["Quórum ponderado"]
+    Q --> R["Replay y nonce"]
+    R --> P["Ruta, bounds, fee y capacidad"]
+    P --> C["Mint / burn / lock / release"]
+    C --> A["Receipt y accounting"]
+    G["Roles + timelock"] --> Q
+    G --> P
+    K["Checkpoints + monitorización"] --> P
+    K --> A
 ```
 
-## Dependencias
+Invariantes prioritarias:
 
-El código de producción no importa contratos externos. `forge-std` se usa exclusivamente
-en pruebas y scripts. Las versiones del compilador, EVM y optimizador están fijadas en
-`foundry.toml`. Los cambios de toolchain o dependencia deben pasar la suite completa.
+1. Un payload aceptado no puede consumirse dos veces.
+2. Mensaje, nonce y ejecución remota quedan separados por su dominio y endpoint.
+3. El peso firmado alcanza el quórum del epoch exacto.
+4. Mint, burn, lock y release solo se ejecutan desde el coordinador autorizado.
+5. `gross = net + fee` para cada operación registrada.
+6. Una cancelación restaura exactamente valor, accounting y crédito registrados.
+7. El vault no entrega más de su obligación bloqueada y solo retira surplus real.
+8. El supply wrapped y el backing remoto se reconcilian por activo.
+9. Los cambios de configuración respetan roles, delay y grace period.
+10. Los checkpoints enlazan estado local, raíz remota y configuración aprobada.
 
-## Alcance de revisión
+## Roles
 
-Una revisión debe cubrir como mínimo:
+| Rol | Facultades | Control recomendado |
+| --- | --- | --- |
+| `DEFAULT_ADMIN_ROLE` | Administración de roles | Multisig de máxima seguridad |
+| `GOVERNOR_ROLE` | Gobernanza y reanudación | Timelock + multisig |
+| `GUARDIAN_ROLE` | Pausas y cancelación administrativa | Multisig independiente |
+| `ASSET_ADMIN_ROLE` | Rutas, activos y límites | Timelock |
+| `OPERATOR_ADMIN_ROLE` | Conjunto, peso y liveness | Timelock |
+| `KEEPER_ROLE` | Checkpoints y reconciliación | Automatización limitada |
+| `TREASURY_ROLE` | Configuración de tesorería | Multisig financiera |
+| `BRIDGE_ROLE` | Mutaciones coordinadas | Solo `ArdentBridge` |
 
-- separación de roles y procedimientos de rotación;
-- dominio de firmas, orden de signers, quórum y protección de replay;
-- transiciones de receipts y coherencia entre gross, net y fee;
-- ventanas por activo y cambios de política;
-- supply wrapped, custodia local y conciliación contable;
-- pausas, reentrancia, expiraciones y transferencias ERC-20 no estándar.
+No concentres admin, guardian y keeper en una clave. Verifica cada concesión on-chain antes de
+retirar permisos temporales.
 
-## Reportes
+## Exclusiones operativas
 
-Los reportes internos deben incluir impacto económico, precondiciones, traza de llamadas,
-estado inicial mínimo, reproducción determinista y una propuesta de test de regresión. No
-se deben publicar detalles técnicos hasta que el equipo responsable confirme la recepción
-y el plan de corrección.
+No se procesarán avisos que requieran credenciales de terceros, ingeniería social, spam,
+denegación de servicio contra infraestructura ajena o acciones irreversibles. No envíes activos ni
+interactúes con cuentas que no controles para demostrar impacto.
+
+## Validación
+
+```bash
+forge fmt --check
+forge build --sizes
+FOUNDRY_PROFILE=ci forge test -vvv
+```
+
+Consulta [Operación](./docs/operacion.md) y
+[Observabilidad](./docs/observabilidad.md) para los controles de ejecución.
