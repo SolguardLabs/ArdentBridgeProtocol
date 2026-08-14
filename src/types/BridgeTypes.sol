@@ -4,6 +4,8 @@ pragma solidity 0.8.24;
 /// @title BridgeTypes
 /// @notice Shared value types used by registry, accounting and settlement modules.
 library BridgeTypes {
+    string internal constant VERSION = "1.0.0";
+
     enum AssetMode {
         MintBurn,
         LockRelease

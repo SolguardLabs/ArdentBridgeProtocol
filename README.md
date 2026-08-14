@@ -1,102 +1,189 @@
-# Ardent Bridge Protocol
+# ArdentBridgeProtocol
 
-![banner](./assets/banner.png)
+![ArdentBridgeProtocol](./assets/banner.png)
 
-Ardent Bridge Protocol es una implementación de referencia de un bridge multired para
-activos fungibles. El protocolo representa activos remotos como tokens wrapped, custodia
-activos originarios, valida attestations de un conjunto ponderado de operadores y emite
-recibos transferibles para cada operación.
+[![CI](https://github.com/SolguardLabs/ArdentBridgeProtocol/actions/workflows/ci.yml/badge.svg)](https://github.com/SolguardLabs/ArdentBridgeProtocol/actions/workflows/ci.yml)
+[![Solidity](https://img.shields.io/badge/Solidity-0.8.24-363636?logo=solidity)](https://docs.soliditylang.org/)
+[![Foundry](https://img.shields.io/badge/Foundry-1.7.1-111111)](https://book.getfoundry.sh/)
+[![License](https://img.shields.io/badge/License-MIT-f4e9d8)](./LICENSE)
 
-El repositorio usa Solidity y Foundry. Todos los componentes se ejecutan de forma local y
-no requieren indexadores, oráculos HTTP ni servicios externos durante las pruebas.
+Ardent es una infraestructura multired para transferir activos fungibles mediante custodia local,
+representaciones wrapped y attestations de un conjunto ponderado de operadores. Cada transferencia
+queda ligada a sus dominios, endpoints, epoch del conjunto, nonce y payload económico exacto.
 
-## Componentes
+La versión `1.0.0` separa coordinación, activos, reservas, límites, comisiones, operadores,
+verificación, recibos, contabilidad, gobernanza y monitorización. La línea estable incluye un motor
+determinista de estrés y checkpoints encadenados para reconciliar el estado local con raíces remotas.
 
-- **ArdentBridge** coordina entradas, salidas, finalizaciones y cancelaciones remotas.
-- **AssetRegistry** conserva la configuración y los límites operativos de cada activo.
-- **OperatorRegistry** administra operadores ponderados, rotaciones y estado operativo.
-- **SettlementVerifier** valida quórums y evita reutilizar attestations.
-- **DailyRateLimiter** aplica ventanas de flujo independientes por activo.
-- **BridgeReceipt** representa operaciones inbound y outbound mediante recibos ERC-721.
-- **ReserveVault** custodia los activos cuyo origen es la cadena local.
-- **ArdentWrappedAsset** implementa el activo wrapped con permisos de bridge y EIP-2612.
-- **FeeController** calcula comisiones y **BridgeAccounting** mantiene telemetría económica.
+## Arquitectura
 
-## Modelo de activos
-
-Cada activo se registra en uno de dos modos:
-
-- `MintBurn`: una entrada confirmada crea representación wrapped y una salida la destruye.
-- `LockRelease`: una salida bloquea el activo canónico local y una entrada confirmada lo
-  libera desde el vault.
-
-La configuración liga el activo a un dominio y una dirección remotos, fija precisión,
-importe mínimo y máximo, estado de las direcciones y políticas de flujo y comisiones.
-
-## Flujo inbound
-
-1. Los operadores observan una operación final en el dominio de origen.
-2. Firman el mensaje canónico que liga origen, activo, destinatario, importe y expiración.
-3. Un relayer presenta el mensaje y las firmas al bridge.
-4. El protocolo valida ruta, vigencia, epoch del conjunto y quórum ponderado.
-5. El mensaje queda consumido y se ejecuta el mint o release correspondiente.
-6. El bridge crea un recibo finalizado y actualiza la contabilidad del activo.
-
-## Flujo outbound
-
-1. El usuario indica activo, dominio de destino, receptor remoto e importe bruto.
-2. El bridge quema wrapped tokens o bloquea activos canónicos según el modo.
-3. Se registra un recibo pendiente con el importe neto y su comisión.
-4. Los operadores ejecutan la contraparte remota y firman la confirmación.
-5. Cualquier relayer presenta el quórum y el recibo pasa a estado finalizado.
-6. Si la ejecución remota falla, un quórum puede firmar la cancelación y liberar el valor
-   reembolsable del recibo pendiente.
-
-## Requisitos
-
-- Foundry 1.7 o posterior.
-- Bash para los scripts de calidad. En Windows se recomienda Git Bash; WSL, Linux y macOS
-  requieren un `forge` nativo disponible en `PATH`.
-
-El compilador Solidity está fijado en `0.8.24` y el EVM en Cancun. `forge-std` se incluye
-en `lib/` para que la suite de pruebas no dependa de una instalación global.
-
-## Comandos
-
-```bash
-forge build
-forge test
-forge test -vvv
-forge fmt --check
+```mermaid
+flowchart LR
+    U["Usuario / relayer"] --> B["ArdentBridge"]
+    B --> AR["AssetRegistry"]
+    B --> RL["DailyRateLimiter"]
+    B --> FC["FeeController"]
+    B --> SV["SettlementVerifier"]
+    SV --> OR["OperatorRegistry"]
+    B --> BR["BridgeReceipt"]
+    B --> RV["ReserveVault"]
+    B --> BA["BridgeAccounting"]
+    B --> WA["ArdentWrappedAsset"]
+    CP["BridgeCheckpointRegistry"] --> B
+    CP --> AR
+    CP --> RL
+    CP --> OR
+    RE["BridgeRiskEngine"] --> OPS["Riesgo y operaciones"]
+    CP --> OPS
+    TL["BridgeGovernanceTimelock"] -->|"cambios demorados"| AR
+    TL --> RL
+    TL --> OR
 ```
 
-Los entrypoints reproducibles son:
+| Plano | Componentes | Responsabilidad |
+| --- | --- | --- |
+| Transferencia | `ArdentBridge` | Coordina inbound, outbound, finalización y cancelación |
+| Activos | `AssetRegistry`, `WrappedAssetFactory` | Rutas, modos, bounds y representaciones locales |
+| Custodia | `ReserveVault`, `ArdentWrappedAsset` | Lock/release y mint/burn |
+| Consenso | `OperatorRegistry`, `SettlementVerifier` | Peso, liveness, epoch, EIP-712 y replay |
+| Economía | `FeeController`, `DailyRateLimiter`, `BridgeAccounting` | Fees, capacidad y volúmenes acumulados |
+| Control | `BridgeGovernanceTimelock`, `ProtocolAccessManager` | Roles, delays, cancelación y ejecución |
+| Evidencia | `BridgeReceipt`, `BridgeCheckpointRegistry` | Recibos terminales y cadena de reconciliación |
+| Riesgo | `BridgeRiskEngine` | Backing estresado, quórum, inflight y flujo bruto |
+
+Consulta [Arquitectura](./docs/arquitectura.md) para las fronteras de confianza y la topología de
+despliegue.
+
+## Modos de activo
+
+### MintBurn
+
+Una entrada confirmada crea representación wrapped en la cadena local. Una salida destruye el
+importe bruto antes de emitir el recibo pendiente. Si el quorum confirma una cancelación remota, el
+bridge restaura el valor al propietario actual del recibo.
+
+### LockRelease
+
+Una salida bloquea el activo canónico en `ReserveVault`; una entrada confirmada libera reservas. El
+vault mide el balance antes y después de cada entrada y no admite tokens que entreguen un importe
+distinto al solicitado.
+
+```mermaid
+sequenceDiagram
+    participant R as Relayer
+    participant B as ArdentBridge
+    participant V as SettlementVerifier
+    participant A as Asset + Limits
+    participant C as Custodia / Wrapped
+    participant E as Receipt + Accounting
+    R->>B: submitInbound(message, epoch, signatures)
+    B->>B: valida dominio, endpoint, nonce y deadline
+    B->>V: verifyAndConsume(payloadHash, epoch, signatures)
+    V-->>B: peso firmado y digest consumido
+    B->>A: valida ruta, bounds, fee y capacidad
+    B->>C: mint o release
+    B->>E: recibo final + asiento económico
+```
+
+## Firmas y finalidad
+
+Las attestations usan EIP-712 y quedan separadas por `chainId`, dirección del verificador, payload y
+epoch. Los operadores deben presentarse en orden estrictamente creciente; cada firma recuperada
+debe coincidir con el operador declarado y aportar peso activo y fresco.
+
+```text
+requiredWeight = max(
+  minimumQuorumWeight,
+  ceil(totalActiveWeight × quorumBps / 10_000)
+)
+```
+
+El denominador conserva el peso de operadores temporalmente no elegibles para impedir que una
+degradación de liveness reduzca silenciosamente el quórum. Los cambios de conjunto avanzan el epoch
+y dejan fuera las attestations anteriores.
+
+## Economía y límites
+
+Para una transferencia bruta `G`:
+
+```text
+fee = clamp(roundUp(G × feeBps / 10_000), minimumFee, maximumFee)
+net = G - fee
+```
+
+`DailyRateLimiter` mantiene por activo y día UTC `grossMinted`, `grossBurned` y `capacityUsed`. La
+política fija límites direccionales y un crédito de contraflujo. Los dashboards deben mostrar tanto
+el volumen bruto como la capacidad neta.
+
+El [modelo económico](./docs/modelo-economico.md) detalla fees, reservas, supply, capacidad diaria y
+el score del motor de escenarios.
+
+## Motor de riesgo
+
+`BridgeRiskEngine.assess` combina:
+
+- reservas canónicas y backing remoto tras haircuts;
+- supply wrapped, inbound contingente y refunds pendientes;
+- peso activo, peso elegible y pérdida de operadores;
+- volumen bruto frente al límite diario;
+- cobertura mínima exigida.
+
+```solidity
+BridgeRiskEngine.Assessment memory result = engine.assess(snapshot, stress);
+```
+
+El resultado contiene cobertura, shortfall, quórum estresado, utilización de mint, score, tier y un
+digest reproducible. Quórum inalcanzable, déficit de cobertura o exceso de flujo bruto fuerzan
+`Restricted`.
+
+## Puesta en marcha
+
+Requisitos:
+
+- Foundry `1.7.1` o posterior compatible.
+- Solidity `0.8.24`.
+- Bash para los entrypoints reproducibles.
 
 ```bash
-bash scripts/tests.sh
+git clone --recurse-submodules https://github.com/SolguardLabs/ArdentBridgeProtocol.git
+cd ArdentBridgeProtocol
+cp .env.example .env
+forge build --sizes
+forge test
+```
+
+Pipeline local equivalente a CI:
+
+```bash
 bash scripts/ci.sh
 ```
 
-Para desplegar una topología local completa:
+Despliegue preparado, después de completar y revisar `.env`:
 
 ```bash
-forge script script/DeployArdent.s.sol:DeployArdent --broadcast --rpc-url "$RPC_URL"
+source .env
+forge script script/DeployArdent.s.sol:DeployArdent \
+  --rpc-url "$RPC_URL" --broadcast --verify
 ```
 
-## Estructura
+No se publican direcciones de red predefinidas. La [guía de despliegue](./docs/despliegue.md)
+define la ceremonia de roles, configuración de dominios, activación de operadores y reconciliación
+inicial.
 
-```text
-src/          contratos, tipos, librerías y módulos de protocolo
-test/         pruebas unitarias, integración, fuzzing e invariantes
-script/       despliegue reproducible de la topología
-scripts/      entrypoints de tests y CI local
-lib/          dependencias vendorizadas de desarrollo
-.github/      CI y actualización de acciones
-.vscode/      tareas y configuración recomendada del editor
-```
+## Documentación
 
-## Estado
+- [Arquitectura y fronteras de confianza](./docs/arquitectura.md)
+- [Modelo económico y escenarios](./docs/modelo-economico.md)
+- [Operación y respuesta](./docs/operacion.md)
+- [Despliegue y configuración](./docs/despliegue.md)
+- [Observabilidad y reconciliación](./docs/observabilidad.md)
+- [Política de seguridad](./SECURITY.md)
 
-La implementación está preparada para simulación, revisión y pruebas de integración. Las
-direcciones, dominios, operadores, quórums, políticas de fees y límites deben configurarse
-para cada entorno antes de cualquier despliegue persistente.
+## Estado de versión
+
+`main` representa la línea estable. `production` apunta al commit publicado. Los tags
+`vMAJOR.MINOR.PATCH` son anotados y cada release conserva sus notas de entrega.
+
+## Licencia
+
+[MIT](./LICENSE).

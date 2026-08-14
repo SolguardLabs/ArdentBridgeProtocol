@@ -12,6 +12,7 @@ library Roles {
     bytes32 internal constant OPERATOR_ADMIN = keccak256("OPERATOR_ADMIN_ROLE");
     bytes32 internal constant BRIDGE = keccak256("BRIDGE_ROLE");
     bytes32 internal constant TREASURY = keccak256("TREASURY_ROLE");
+    bytes32 internal constant KEEPER = keccak256("KEEPER_ROLE");
 
     // Descriptive aliases make integrations that suffix role constants explicit
     // without creating a second role namespace.
@@ -21,6 +22,7 @@ library Roles {
     bytes32 internal constant OPERATOR_ADMIN_ROLE = OPERATOR_ADMIN;
     bytes32 internal constant BRIDGE_ROLE = BRIDGE;
     bytes32 internal constant TREASURY_ROLE = TREASURY;
+    bytes32 internal constant KEEPER_ROLE = KEEPER;
 }
 
 /// @title IProtocolAccessManager
@@ -66,6 +68,7 @@ contract ProtocolAccessManager is IProtocolAccessManager {
         _roleAdmins[Roles.OPERATOR_ADMIN] = Roles.GOVERNOR;
         _roleAdmins[Roles.BRIDGE] = Roles.GOVERNOR;
         _roleAdmins[Roles.TREASURY] = Roles.GOVERNOR;
+        _roleAdmins[Roles.KEEPER] = Roles.GOVERNOR;
 
         _grantRole(Roles.DEFAULT_ADMIN_ROLE, initialAdmin);
         _grantRole(Roles.GOVERNOR, initialAdmin);

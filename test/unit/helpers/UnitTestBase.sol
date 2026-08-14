@@ -16,6 +16,7 @@ abstract contract UnitTestBase is Test {
     bytes32 internal constant OPERATOR_ADMIN_ROLE = keccak256("OPERATOR_ADMIN_ROLE");
     bytes32 internal constant BRIDGE_ROLE = keccak256("BRIDGE_ROLE");
     bytes32 internal constant TREASURY_ROLE = keccak256("TREASURY_ROLE");
+    bytes32 internal constant KEEPER_ROLE = keccak256("KEEPER_ROLE");
 
     ProtocolAccessManager internal access;
     address internal alice;
